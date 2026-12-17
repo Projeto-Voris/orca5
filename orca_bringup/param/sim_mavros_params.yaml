@@ -30,6 +30,7 @@ mavros:
       - local_position
       - rc_io
       - setpoint_position
+      - setpoint_velocity
       # - vision_pose
       - param
       - vfr_hud
@@ -39,7 +40,7 @@ mavros_node:
     fcu_url: "tcp://localhost:5760"
     gcs_url: "udp://@localhost:14550"
 
-mavros/local_position:
+/mavros/local_position:
   ros__parameters:
     frame_id: "map"
     tf.send: true
@@ -47,15 +48,15 @@ mavros/local_position:
     tf.child_frame_id: "base_link"
     tf.send_fcu: false
 
-mavros/vision_pose:
+/mavros/vision_pose:
   ros__parameters:
     tf.listen: false           # enable tf listener (disable topic subscribers)
-    tf.frame_id: "map"
+    tf.frame_id: "odom"
     tf.child_frame_id: "base_link"
     tf.rate_limit: 10.0
 
 # imu_pub
-mavros/imu:
+/mavros/imu:
   ros__parameters:
     frame_id: "base_link"
     # need find actual values

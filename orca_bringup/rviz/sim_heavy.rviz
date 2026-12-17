@@ -166,7 +166,7 @@ Visualization Manager:
       Show Axes: true
       Show Names: false
       Tree:
-        map:
+        odom:
           base_link:
             Passive/left_camera_enu_link:
               {}
@@ -490,7 +490,7 @@ Visualization Manager:
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
-    Fixed Frame: map
+    Fixed Frame: odom
     Frame Rate: 30
   Name: root
   Tools:

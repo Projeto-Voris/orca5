@@ -50,15 +50,15 @@ def generate_launch_description():
     ardusub_params_file = os.path.join(orca_bringup_dir, 'cfg', 'sub_heavy.parm')
     mavros_params_file = os.path.join(orca_bringup_dir, 'param', 'sim_mavros_params.yaml')
     rviz_file = os.path.join(orca_bringup_dir, 'rviz', 'sim_heavy.rviz')
-    world_file = os.path.join(orca_bringup_dir, 'worlds', 'inpetu_heavy.world')
-    
+    world_file = os.path.join(orca_bringup_dir, 'worlds', 'orca4_environment.world')  
+
     return LaunchDescription([
         DeclareLaunchArgument('ardusub', default_value='True', description='Launch ArduSUB with SIM_JSON?'),
-        DeclareLaunchArgument( 'gzclient', default_value='False', description='Launch Gazebo UI?'),
+        DeclareLaunchArgument( 'gzclient', default_value='True', description='Launch Gazebo UI?'),
         DeclareLaunchArgument( 'mavros', default_value='True', description='Launch mavros?'),
         DeclareLaunchArgument('description', default_value='True', description='Publish robot_description?'),
         DeclareLaunchArgument('rviz', default_value='True', description='Launch rviz?'),
-       
+
        # Launch rviz
         ExecuteProcess(
             cmd=['rviz2', '-d', rviz_file],
@@ -107,4 +107,6 @@ def generate_launch_description():
                 FindPackageShare('voris_description'), 'launch', 'voris_visualize.launch.py'])]),
             condition=IfCondition(LaunchConfiguration('description')),
         ),
+
+        ExecuteProcess(cmd=['ros2', 'param', 'load', '/mavros/local_position', '/home/biancarosa/ros2_ws/src/autonomous_navigation/autonomous_navigation/params/mavros_nav_params.yaml'])
 ])
