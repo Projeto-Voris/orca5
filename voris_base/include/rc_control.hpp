@@ -29,6 +29,7 @@ public:
     RCControl();
 
 private:
+    void load_waypoints_from_csv(const std::string & filepath);
     bool connected_{};
     bool armed_{};
     //string está dentro de std

@@ -1,7 +1,41 @@
 #include "rc_control.hpp"
+#include <fstream>
+#include <sstream>
+#include <string>
 
 // Purpose:
 // Follow waypoints using RC override commands
+
+void RCControl::load_waypoints_from_csv(const std::string & filepath)
+{
+    std::ifstream file(filepath);
+    if (!file.is_open()) {
+        RCLCPP_ERROR(this->get_logger(), "Erro ao abrir o CSV: %s", filepath.c_str());
+        return;
+    }
+
+    wp_.clear(); // Limpa qualquer waypoint antigo
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.empty()) continue;
+
+        std::stringstream ss(line);
+        std::string x_str, y_str, z_str;
+
+        // Lê os 3 valores separados por ';'
+        if (std::getline(ss, x_str, ';') &&
+            std::getline(ss, y_str, ';') &&
+            std::getline(ss, z_str, ';'))
+        {
+            double x = std::stod(x_str);
+            double y = std::stod(y_str);
+            double z = std::stod(z_str);
+            wp_.push_back({x, y, z});
+        }
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Total de waypoints carregados: %zu", wp_.size());
+}
 
 RCControl::RCControl() : Node("rc_control")
 {
@@ -13,7 +47,11 @@ RCControl::RCControl() : Node("rc_control")
     mavros_set_mode_client_ = this->create_client<mavros_msgs::srv::SetMode>("/mavros/set_mode");
 
     // Subcriptions
-    odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>("/model/bluerov2/odometry", 10, std::bind(&RCControl::odom_cb, this, std::placeholders::_1));
+    odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
+                                                            "/mavros/local_position/odom",
+                                                            rclcpp::SensorDataQoS(),
+                                                            std::bind(&RCControl::odom_cb, this, std::placeholders::_1)
+                                                        );
     state_sub_ = this->create_subscription<mavros_msgs::msg::State>("/mavros/state", 10, std::bind(&RCControl::state_cb, this, std::placeholders::_1));
 
     // Initialize timer to publish RC commands at a fixed rate
@@ -22,10 +60,8 @@ RCControl::RCControl() : Node("rc_control")
     gain_ = 0.5;
 
     index_wp_ = 0;
-    wp_ = {{0.0, 0.0, -4.0},{4.0, 0.0, -4.0}, {4.0, -2.5, -4.0}, {0.0, -2.5, -4.0}, {0.0, 0.0, 0.0}}; // usando map
-    //wp_ = {{0.0, 0.0, 4.0},{4.0, 0.0, 4.0}, {4.0, 2.5, 4.0}, {0.0, 2.5, 4.0}, {0.0, 0.0, 0.0}}; // usando odom
-    //wp_ = {{0.0, 0.0, -4.0}, {3.0,0.0,-4.0}, {3.5,0.0,-4.0}, {4.0, -1.0, -3.5},{4.0,-1.5,-3.5}, {4.0,-2.0, -3.0}, {3.5, -2.0,-2.5}, {3.0,-2.0,-2.0}, {3.0, 1.0, -1.5}, {0.0,0.0,0.0}};
-    //wp_ = {{2.5,-1.0,0.0}};
+    // Com Z = -2.0 (padrão 'usando map' do seu código)
+    load_waypoints_from_csv("/home/yasminnunes/workspace/ros2_ws/src/orca5/voris_base/src/waypoints_interpolado.csv");
 
     tf_broadcaster_ = std::make_shared<tf2_ros::TransformBroadcaster>(this);
     auto broadcast_timer_cb = [this](){geometry_msgs::msg::TransformStamped t;
@@ -164,10 +200,10 @@ void RCControl::publish_rc(float forward, float lateral, float depth, float yaw)
     for (uint16_t & channel : rc_msg.channels) {
         channel = mavros_msgs::msg::OverrideRCIn::CHAN_NOCHANGE;
       }
-    rc_msg.channels[5 - 1] = map_pwm(forward,false, 0.1); // Forward 
-    rc_msg.channels[6 - 1] = map_pwm(lateral,false, 0.1); // Lateral 
-    rc_msg.channels[4 - 1] = map_pwm(yaw,true, 0.1); // Yaw
-    rc_msg.channels[3 - 1] = map_pwm(depth,false, 0.1); // Depth
+    rc_msg.channels[5 - 1] = map_pwm(forward, false, 0.1); // Forward
+    rc_msg.channels[6 - 1] = map_pwm(lateral, false, 0.1); // Lateral
+    rc_msg.channels[4 - 1] = map_pwm(yaw, true, 0.1);      // Yaw (inverte de volta para true)
+    rc_msg.channels[3 - 1] = map_pwm(depth, false, 0.1);   // Depth
 
     // RCLCPP_INFO(this->get_logger(), "MOV: Frwd:%4d | Side:%4d | depth:%4d | yaw:%4d ", rc_msg.channels[5 - 1], rc_msg.channels[6 - 1], rc_msg.channels[3 - 1], rc_msg.channels[4 - 1]);
 
@@ -207,7 +243,7 @@ void RCControl::follow_wp()
     double current_z = current_pose_.pose.position.z - origin_z_;
     double error_x = target_wp_.x - current_x;
     // Soma do erro em y devido a divergencia do sistema de coordena do ardusub com o do mavros
-    double error_y = target_wp_.y + current_y;
+    double error_y = target_wp_.y - current_y;
     double error_z = target_wp_.z - current_z;
 
     // Sem usar posição inicial como referêrencia
@@ -225,30 +261,35 @@ void RCControl::follow_wp()
 
     // Calculo da posição yaw para fazer o giro em torno do eixo e virar para a posição de referência
     double target_yaw = std::atan2(error_y, error_x);
-    double current_yaw = -tf2::getYaw(current_pose_.pose.orientation);
+    double current_yaw = tf2::getYaw(current_pose_.pose.orientation);
     double error_yaw = std::atan2(std::sin(target_yaw - current_yaw), std::cos(target_yaw - current_yaw));
 
     if (state_ == controlState::ROTATE)
     {
-        // controle da velocidade de rotação do sub
-        double yaw_speed = 0.2;
-        double yaw_cmd = rotate_direction_*yaw_speed;
+        // Gira sempre para o lado mais curto
+        double rotate_dir = (error_yaw >= 0.0) ? 1.0 : -1.0;
 
-        // stop sub to rotate
+        // Com gain_ = 0.5, 0.45 dá ~1590/1410 PWM (força suficiente para vencer a água)
+        double yaw_speed = 0.45;
+        double yaw_cmd = rotate_dir * yaw_speed;
+
+        // Mantém a profundidade e gira
         publish_rc(0.0, 0.0, error_z, yaw_cmd);
 
-        // align the sub with target position
+        RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 500,
+            "ROTATE | error_yaw: %.2f | current_yaw: %.2f | target_yaw: %.2f",
+            error_yaw, current_yaw, target_yaw);
+
         if (std::abs(error_yaw) < yaw_threshold)
         {
-            // robo não pode girar quando está alinhado
             publish_rc(0.0, 0.0, error_z, 0.0);
             RCLCPP_INFO(this->get_logger(), "Rotation complete");
-
             state_ = controlState::MOVE;
         }
         return;
     }
 
+    
     if (state_ == controlState::MOVE)
     {
         if (distance < threshold)
