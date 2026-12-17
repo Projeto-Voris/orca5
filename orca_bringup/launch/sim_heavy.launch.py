@@ -55,7 +55,7 @@ def generate_launch_description():
     
     return LaunchDescription([
         DeclareLaunchArgument('ardusub', default_value='True', description='Launch ArduSUB with SIM_JSON?'),
-        DeclareLaunchArgument( 'gzclient', default_value='False', description='Launch Gazebo UI?'),
+        DeclareLaunchArgument( 'gzclient', default_value='True', description='Launch Gazebo UI?'),
         DeclareLaunchArgument( 'mavros', default_value='True', description='Launch mavros?'),
         DeclareLaunchArgument('description', default_value='True', description='Publish robot_description?'),
         DeclareLaunchArgument('rviz', default_value='True', description='Launch rviz?'),
